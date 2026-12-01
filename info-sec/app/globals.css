@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  background-image: linear-gradient(rgb(4, 9, 20, 0.76), rgba(15, 25, 37, 0.71), rgba(15, 25, 37, 0.71)),  url('../public/bg.jpg');
+  background-size: cover;       /* Scales the image to fill the entire container */
+  background-position: center;  /* Keeps the center of the image visible */
+  background-repeat: no-repeat; /* Prevents the image from tiling */
+}
+
+.loginCard, .welcome {
+  background: linear-gradient(135deg, rgba(176, 150, 188, 0.2), rgba(100, 75, 140, 0.2));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); /* Safari support */
+  border-radius: 12px; /* Softens the edges */
+  color: rgb(255, 255, 255);
+  margin: auto; 
+  border: none; 
+  outline: none;
+}
+
+.loginCard {
+  padding: 55px;
+}
+
+.welcome {
+  max-width: 950px; 
+  padding: 25px;
+  display: flex; 
+}
+
+.pretty {
+  font-size: 100px;
+  font-weight: 400;
+  font-style: normal;
+}
+
+.welcome h1 {
+  margin-bottom: -25px;
+}
+
+.welcome h2 {
+  font-size: 30px;
+  margin-top: 0px; 
+  font-weight: 400;
+  font-style: normal; 
+  margin-bottom: 30px;
+}
+
+.welcome p {
+  font-size: 23px;
+  font-weight: 400;
+  font-style: normal;
+}
+
+
+.loginCard h1 {
+  color: rgb(255, 255, 255);
+}
+
+.loginCard input {
+  background: rgba(255, 255, 255, 0.1); /* Semi-transparent background */
+  border: 1px solid rgba(255, 255, 255, 0.3); /* Subtle border */
+  color: rgb(255, 255, 255); /* White text */
+}
+
+.welcome-text {
+  margin-right: 50px;
+}
+
+.welcome-btns {
+  display: flex;
+  flex-direction: column; 
+  margin-left: auto;  
+  margin-top: 65px; 
+}
+
+.welcome-btns Link { 
+  margin: 10px 0;
+  margin-right: 80px;
+  width: 200px; 
+}
+
+/* From Uiverse.io by Navarog21 */ 
+.fancyBtn {
+  width: 10em;
+  position: relative;
+  height: 3.5em;
+  border: 3px ridge #f2a6c3;
+  outline: none;
+  background-color: transparent;
+  color: white;
+  transition: 1s;
+  border-radius: 0.3em;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.fancyBtn::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 3%;
+  width: 95%;
+  height: 40%;
+  /* background-color: #212121; */
+  transition: 0.5s;
+  transform-origin: center;
+}
+
+.fancyBtn::before {
+  content: "";
+  transform-origin: center;
+  position: absolute;
+  top: 80%;
+  left: 3%;
+  width: 95%;
+  height: 40%;
+  /* background-color: #212121; */
+  transition: 0.5s;
+}
+
+.fancyBtn :hover::before, .fancyBtn:hover::after {
+  transform: scale(0)
+}
+
+.fancyBtn:hover {
+  box-shadow: inset 0px 0px 25px #f2a6c3;
+}
