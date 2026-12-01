@@ -1,3 +1,5 @@
+// info-sec\lib\crypto\entry.ts
+
 import { fromBase64, fromUtf8, randomBytes, toBase64, utf8 } from "./encoding";
 
 /**

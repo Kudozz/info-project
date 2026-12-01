@@ -1,4 +1,7 @@
+/* info-sec\app\globals.css */
+
 @import "tailwindcss";
+
 
 :root {
   --background: #ffffff;
@@ -26,6 +29,7 @@ body {
   background-size: cover;       /* Scales the image to fill the entire container */
   background-position: center;  /* Keeps the center of the image visible */
   background-repeat: no-repeat; /* Prevents the image from tiling */
+  background-attachment: fixed; /* Keeps the image locked to the screen */
 }
 
 .loginCard, .welcome {
@@ -140,7 +144,7 @@ body {
   transition: 0.5s;
 }
 
-.fancyBtn :hover::before, .fancyBtn:hover::after {
+.fancyBtn:hover::before, .fancyBtn:hover::after {
   transform: scale(0)
 }
 

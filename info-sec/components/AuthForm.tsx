@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import Button from "@/components/Button";
 import FormField from "@/components/FormField";
+import { loginUser, signupUser } from "@/lib/auth";
+import { ApiError } from "@/lib/http";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -25,9 +27,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [signedUp, setSignedUp] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
+
     const err: Errors = {};
     if (isSignup && name.trim().length < 2) 
       err.name = "Enter your full name.";
@@ -45,25 +50,30 @@ export default function AuthForm({ mode }: AuthFormProps) {
       err.dateOfBirth = "Date of birth must be in the past.";
    
     setErrors(err);
-   
     if (Object.keys(err).length > 0) return;
 
-   
-    if (isSignup) {
-      // const result = signup({ name: name.trim(), email, password, dateOfBirth });
-      let result = { ok: true, message: "Signup successful" }; // Mock result for demonstration
-      if (!result.ok) 
-        return setErrors({ email: result.message });
-      
-      return setSignedUp(true);
+    setSubmitting(true);   
+    try {
+      if (isSignup) {
+        await signupUser(name, email, password);
+        setSignedUp(true);
+        return;
+      }
+      await loginUser(email, password);
+      router.push("/journal");
+    } catch (e) {
+      if (e instanceof ApiError && isSignup && e.status === 409) {
+        setErrors({ email: "That email is already registered." });
+      } else if (e instanceof ApiError && !isSignup && e.status === 401) {
+        setErrors({ form: "Invalid email or password." });
+      } else if (e instanceof ApiError) {
+        setErrors({ form: e.message });
+      } else {
+        setErrors({ form: "Something went wrong. Please try again." });
+      }
+    } finally {
+      setSubmitting(false);
     }
-    // const result = login(email, password);
-    let result = { ok: true, message: "Login successful" }; // Mock result for demonstration
-
-    if (!result.ok) 
-      return setErrors({ form: result.message });
-    
-    router.push("/welcome");
   }
 
   if (signedUp) {
@@ -80,11 +90,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
       {isSignup && <FormField id="name" label="Full name" value={name} onChange={setName} error={errors.name} />}
       <FormField id="email" label="Email address" type="email" value={email} onChange={setEmail} error={errors.email} />
       <FormField id="password" label="Password" type={show ? "text" : "password"} value={password} onChange={setPassword} error={errors.password}
-        trailing={<button type="button" onClick={() => setShow((s) => !s)} className="rounded px-2 py-1 text-sm font-medium text-brand-600 hover:bg-brand-100">{show ? "Hide" : "Show"}</button>} />
+        trailing={<button type="button" onClick={() => setShow((s) => !s)} className="rounded px-2 py-1 text-sm font-medium">{show ? "Hide" : "Show"}</button>} />
       {isSignup && <FormField id="dob" label="Date of birth" type="date" value={dateOfBirth} onChange={setDateOfBirth} error={errors.dateOfBirth} />}
       {errors.form && <p role="alert" className="rounded-lg bg-[#f8d7da] p-3 text-sm text-[#721c24]">{errors.form}</p>}
-      <Button type="submit" fullWidth>{isSignup ? "Create account" : "Log in"}</Button>
-      <p className="text-sm text-brand-700">
+      <Button type="submit" fullWidth>{submitting ? (isSignup ? "Creating account…" : "Logging in…") : isSignup ? "Create account" : "Log in"}
+      </Button>
+      <p className="text-sm">
         {isSignup ? "Already have an account?" : "Don’t have an account?"}{" "}
         <Link href={isSignup ? "/login" : "/signup"} className="font-semibold underline">{isSignup ? "Log in" : "Sign up here"}</Link>
       </p>

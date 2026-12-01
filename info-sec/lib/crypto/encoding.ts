@@ -1,3 +1,5 @@
+// info-sec\lib\crypto\encoding.ts
+
 // Small, dependency-free helpers for converting between strings and bytes.
 // Everything here runs in the browser (and in Node 19+) via the Web Crypto API.
 

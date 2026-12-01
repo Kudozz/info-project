@@ -1,3 +1,5 @@
+// info-sec\app\signup\page.tsx
+
 import type { Metadata } from "next";
 import AuthForm from "@/components/AuthForm";
 

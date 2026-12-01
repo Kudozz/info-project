@@ -10,6 +10,8 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { config } from "./config";
 import { authRouter } from "./routes/auth";
+import { entriesRouter } from "./routes/entries";
+import { requireAuth } from "./middleware/requireAuth";
 
 export function createApp() {
   const app = express();
@@ -43,10 +45,28 @@ export function createApp() {
     legacyHeaders: false,
     message: { error: "Too many login attempts, please try again later" },
   });
+   const entriesLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests, please slow down" },
+  });
+  // Tighter cap on search: limits how fast a curious server-side observer
+  // (or a stolen session) can probe the index with guessed tokens.
+  const searchLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many searches, please slow down" },
+  });
 
   app.get("/health", (_req, res) => res.json({ ok: true }));
   app.use("/api/auth/login", loginLimiter);
   app.use("/api/auth", authLimiter, authRouter);
+  app.use("/api/entries/search", searchLimiter);
+  app.use("/api/entries", entriesLimiter, requireAuth, entriesRouter);
 
   app.use((_req: Request, res: Response) =>
     res.status(404).json({ error: "Not found" }),

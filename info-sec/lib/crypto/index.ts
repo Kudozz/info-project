@@ -1,3 +1,5 @@
+// info-sec\lib\crypto\index.ts
+
 // Client-side only. Import from "@/lib/crypto" inside "use client" components.
 export { generateSalt, deriveKeys, KDF_ITERATIONS } from "./keys";
 export type { DerivedKeys } from "./keys";

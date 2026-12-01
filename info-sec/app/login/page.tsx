@@ -1,9 +1,11 @@
+// info-sec\app\login\page.tsx
+
 import type { Metadata } from "next";
 import AuthForm from "@/components/AuthForm";
 
 export const metadata: Metadata = {
   title: "Log in",
-  description: "Log in to FurEver as a customer, vet or admin.",
+  description: "Log in to Atlas.",
 };
 
 export default function Page() {
