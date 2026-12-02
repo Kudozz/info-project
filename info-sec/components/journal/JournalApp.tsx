@@ -246,7 +246,7 @@ export default function JournalApp() {
         <div className="top-left">
           <span className={`${logoFont.className} top-logo`}>Atlas</span>
         </div>
-        <div className="top-right">
+        <div className="top-right flex gap-4">
             <button
             className="glass-btn round mr-2 mt-1"
             onClick={() => {
@@ -264,10 +264,10 @@ export default function JournalApp() {
             title="Peek behind the scenes: what the server sees"
             onClick={() => setView((v) => (v === "server" ? "journal" : "server"))}
           >
-            {view === "server" ? "Journal" : "Server View"}
+            {view === "server" ? "journal" : "server view"}
           </button>
           <button className="glass-btn" onClick={logout} title="Log out and wipe your keys from memory">
-            Log out
+            log out
           </button>
         </div>
       </header>
@@ -275,13 +275,13 @@ export default function JournalApp() {
       <SearchBar value={query} onChange={setQuery} onSubmit={runSearch}/>
 
       {(search || searchNote) && (
-        <div className="search-status" role="status">
+        <div className="search-status mx-auto mt-10" role="status">
           {search ? (
             <>
-              <span>
+              <span >
                 {search.matches.size} {search.matches.size === 1 ? "entry matches" : "entries match"} “{search.query}”
               </span>
-              <button onClick={clearSearch}>Clear</button>
+              <button className="ml-4" onClick={clearSearch}>Clear</button>
             </>
           ) : (
             <span>{searchNote}</span>
@@ -342,14 +342,14 @@ export default function JournalApp() {
               </div>
 
               <p className={`title-preview ${title ? "" : "empty"}`}>
-                {title ?? "The first line becomes your title"}
+                {title ?? "No title"}
               </p>
 
               <textarea
                 className="editor"
                 value={body}
                 onChange={(e) => onType(e.target.value)}
-                placeholder={"Start with a title on the first line,\nthen write whatever is on your mind."}
+                placeholder={"Title\nStart your jomynany"}
                 aria-label="Journal entry"
                 spellCheck
               />

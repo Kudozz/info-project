@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import JournalApp from "@/components/journal/JournalApp";
 import "./journal.css";
-import "./journal-server.css";
+import "./journal-serverview.css";
 
 export const metadata: Metadata = {
   title: "Your Atlas",
