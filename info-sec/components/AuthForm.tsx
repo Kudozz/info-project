@@ -78,9 +78,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   if (signedUp) {
     return (
-      <div role="status" className="space-y-4">
-        <Button href="/login">Go to log in</Button>
-      </div>
+       <Link href="/login" className="glassLink">Go to log in</Link>
     );
   }
 
