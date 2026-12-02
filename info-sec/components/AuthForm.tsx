@@ -79,7 +79,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
   if (signedUp) {
     return (
       <div role="status" className="space-y-4">
-        <p className="rounded-lg bg-[#eef8f1] p-3 text-leaf">Signup successful! Please log in.</p>
         <Button href="/login">Go to log in</Button>
       </div>
     );
