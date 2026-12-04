@@ -86,19 +86,65 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "ba
   );
 }
 
+function SummaryCard({
+  title,
+  note,
+  onRestartSteps,
+  children,
+}: {
+  title: string;
+  note: string;
+  onRestartSteps: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="svx-panel"
+      style={{
+        marginTop: 12,
+        padding: 24,
+        borderRadius: 16,
+        border: "1px solid rgba(255, 168, 214, 0.55)",
+        boxShadow: "0 0 22px rgba(255, 145, 200, 0.18), inset 0 0 14px rgba(255, 168, 214, 0.08)",
+        background: "linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(255, 168, 214, 0.04))",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}>
+        <p className="svx-panel-label" style={{ margin: 0, fontSize: 15 }}>
+          {title}
+        </p>
+        <button type="button" className="glass-btn" onClick={onRestartSteps}>
+          Review steps
+        </button>
+      </div>
+      <div style={{ fontSize: 22 }} className="atk-summary-stats">
+        {children}
+      </div>
+      <p className="svx-reveal" style={{ marginTop: 18, marginBottom: 0, fontSize: 17 }}>
+        {note}
+      </p>
+    </div>
+  );
+}
+
 function StepBar({
   step,
   maxStep,
   onPrev,
   onNext,
+  onDone,
+  summaryActive = false,
   nextLabel = "Next",
 }: {
   step: number;
   maxStep: number;
   onPrev: () => void;
   onNext: () => void;
+  onDone?: () => void;
+  summaryActive?: boolean;
   nextLabel?: string;
 }) {
+  if (summaryActive) return null;
   const isLast = step >= maxStep;
   return (
     <div
@@ -129,8 +175,8 @@ function StepBar({
       <button
         type="button"
         className="glass-btn"
-        disabled={isLast}
-        onClick={onNext}
+        onClick={isLast && onDone ? onDone : onNext}
+        disabled={!isLast && step >= maxStep}
       >
         {isLast ? "Done" : nextLabel}
       </button>
@@ -140,7 +186,6 @@ function StepBar({
     </div>
   );
 }
-
 // ======================================================================
 // Shell
 // ======================================================================
@@ -252,6 +297,7 @@ interface DictEntry {
 
 type DictStage = "index" | "naive" | "naiveDone" | "safe" | "done";
 const MAX_SHOWN = 5;
+
 function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys }) {
   const corpus = useMemo(() => {
     const real = entries
@@ -271,6 +317,7 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
 
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(0);
+  const [summaryOnly, setSummaryOnly] = useState(false);
   const [naive, setNaive] = useState<DictEntry[]>([]);
   const [safe, setSafe] = useState<DictEntry[]>([]);
   const [listHashes, setListHashes] = useState<string[]>([]);
@@ -383,6 +430,21 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
             ? "Now testing the wordlist against Atlas’s real HMAC-SHA256 tokens. Click Next to advance."
             : `0 of ${safeTotal} recovered. Without searchKey, guessing hashes reveals nothing.`;
 
+  if (summaryOnly) {
+  return (
+    <SummaryCard
+      title="DICTIONARY ATTACK — FINAL RESULTS"
+      note="Trade-off: HMAC costs nothing extra per search. The price is paid once at login (PBKDF2, 600k iterations), and the searchKey must stay in browser memory."
+      onRestartSteps={() => setSummaryOnly(false)}
+    >
+      <div className="atk-stats" style={{ fontSize: 22 }}>
+        <Stat label="NAIVE SHA-256 INDEX" value={`${cracked.size} / ${naiveTotal} recovered`} tone="bad" />
+        <Stat label="ATLAS HMAC INDEX" value={`${safeHits} / ${safeTotal} recovered`} tone="good" />
+      </div>
+    </SummaryCard>
+  );
+}
+
   return (
     <>
       {(stage === "naive" || stage === "safe") && (
@@ -398,12 +460,14 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
 
       <p className="svx-caption" aria-live="polite">{caption}</p>
 
-      <StepBar
+    <StepBar
         step={step}
         maxStep={ready ? maxStep : -1}
+        summaryActive={summaryOnly}
         onPrev={() => setStep((s) => Math.max(0, s - 1))}
         onNext={() => setStep((s) => Math.min(maxStep, s + 1))}
-      />
+        onDone={() => setSummaryOnly(true)}
+        />
 
       {stage !== "index" && (
         <div className="atk-stats">
@@ -496,6 +560,7 @@ type FreqStage = "observe" | "guess" | "flatten" | "reguess" | "done";
 function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys }) {
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(0);
+  const [summaryOnly, setSummaryOnly] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [rawCounts, setRawCounts] = useState<number[]>([]);
   const [flatCounts, setFlatCounts] = useState<number[]>([]);
@@ -585,6 +650,21 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
     return rows[i]?.truth === guesses[i] ? { text: `${guesses[i]} ✓`, cls: "right" } : { text: `${guesses[i]} ✗`, cls: "wrong" };
   };
 
+  if (summaryOnly && score) {
+    return (
+        <SummaryCard
+        title="FREQUENCY ANALYSIS — FINAL RESULTS"
+        note={`Trade-off: the index grows ×${score.overhead.toFixed(1)}, and about ${Math.round(score.fp * 100)}% of the entries a search returns are decoys the client must download, decrypt and discard.`}
+        onRestartSteps={() => setSummaryOnly(false)}
+        >
+        <div className="atk-stats" style={{ fontSize: 22 }}>
+            <Stat label="BEFORE: WORDS RECOVERED" value={`${score.before} / ${N} (${pc(score.before)})`} tone="bad" />
+            <Stat label="AFTER PADDING" value={`${score.after} / ${N} (${pc(score.after)})`} tone="good" />
+        </div>
+        </SummaryCard>
+    );
+    }   
+
   return (
     <>
       <div className="svx-top">
@@ -601,9 +681,11 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
       <StepBar
         step={step}
         maxStep={ready ? maxStep : -1}
+        summaryActive={summaryOnly}
         onPrev={() => setStep((s) => Math.max(0, s - 1))}
         onNext={() => setStep((s) => Math.min(maxStep, s + 1))}
-      />
+        onDone={() => setSummaryOnly(true)}
+        />
 
       {score && stage !== "observe" && (
         <div className="atk-stats">
@@ -716,6 +798,7 @@ function tamper(s: ScenId, a: { iv: string; ct: string }, b: { iv: string; ct: s
 function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys }) {
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(0);
+  const [summaryOnly, setSummaryOnly] = useState(false);
   const [victims, setVictims] = useState<Victim[]>([]);
   const [naiveRes, setNaiveRes] = useState<Verdict[]>([]);
   const [safeRes, setSafeRes] = useState<Verdict[]>([]);
@@ -815,6 +898,21 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
     </p>
   );
 
+  if (summaryOnly) {
+  return (
+    <SummaryCard
+      title="CIPHERTEXT TAMPERING — FINAL RESULTS"
+      note="Bit flips and truncation are caught by the GCM tag in both modes. The swap is the one that needs the id in the AAD."
+      onRestartSteps={() => setSummaryOnly(false)}
+    >
+      <div className="atk-stats" style={{ fontSize: 22 }}>
+        <Stat label="NAIVE CLIENT (NO ID BINDING)" value={`${accepted(naiveRes)} / ${SCENARIOS.length} edits accepted`} tone="bad" />
+        <Stat label="ATLAS (GCM + ID AS AAD)" value={`${accepted(safeRes)} / ${SCENARIOS.length} edits accepted`} tone="good" />
+      </div>
+    </SummaryCard>
+  );
+    }
+
   return (
     <>
       <p className="svx-caption" aria-live="polite">{caption}</p>
@@ -822,9 +920,11 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
       <StepBar
         step={step}
         maxStep={ready ? maxStep : -1}
+        summaryActive={summaryOnly}
         onPrev={() => setStep((s) => Math.max(0, s - 1))}
         onNext={() => setStep((s) => Math.min(maxStep, s + 1))}
-      />
+        onDone={() => setSummaryOnly(true)}
+        />
 
       {stage === "done" && (
         <div className="atk-stats">
