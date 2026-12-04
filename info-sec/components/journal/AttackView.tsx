@@ -86,6 +86,61 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "ba
   );
 }
 
+function StepBar({
+  step,
+  maxStep,
+  onPrev,
+  onNext,
+  nextLabel = "Next",
+}: {
+  step: number;
+  maxStep: number;
+  onPrev: () => void;
+  onNext: () => void;
+  nextLabel?: string;
+}) {
+  const isLast = step >= maxStep;
+  return (
+    <div
+      style={{
+        position: "sticky",
+        top: 10,
+        zIndex: 20,
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        marginTop: 6,
+        marginBottom: 6,
+        padding: "8px 12px",
+        borderRadius: 12,
+        background: "linear-gradient(135deg, rgba(42, 18, 64, 0.88), rgba(20, 14, 34, 0.82))",
+        backdropFilter: "blur(10px)",
+        border: "1px solid rgba(255, 255, 255, 0.12)",
+      }}
+    >
+      <button
+        type="button"
+        className="glass-btn"
+        disabled={step <= 0}
+        onClick={onPrev}
+      >
+        Back
+      </button>
+      <button
+        type="button"
+        className="glass-btn"
+        disabled={isLast}
+        onClick={onNext}
+      >
+        {isLast ? "Done" : nextLabel}
+      </button>
+      <span className="svx-panel-label" style={{ margin: 0 }}>
+        STEP {step + 1} / {maxStep + 1}
+      </span>
+    </div>
+  );
+}
+
 // ======================================================================
 // Shell
 // ======================================================================
@@ -197,7 +252,6 @@ interface DictEntry {
 
 type DictStage = "index" | "naive" | "naiveDone" | "safe" | "done";
 const MAX_SHOWN = 5;
-
 function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys }) {
   const corpus = useMemo(() => {
     const real = entries
@@ -215,22 +269,16 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [stage, setStage] = useState<DictStage>("index");
+  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState(0);
   const [naive, setNaive] = useState<DictEntry[]>([]);
   const [safe, setSafe] = useState<DictEntry[]>([]);
-  const [visible, setVisible] = useState(0);
-  const [guess, setGuess] = useState<{ word: string; hash: string } | null>(null);
-  const [cracked, setCracked] = useState<Map<string, string>>(new Map());
-  const [tried, setTried] = useState(0);
-  const [stats, setStats] = useState({ naiveHit: 0, naiveTotal: 0, safeHit: 0, safeTotal: 0 });
+  const [listHashes, setListHashes] = useState<string[]>([]);
+  const [naiveSet, setNaiveSet] = useState<Set<string>>(new Set());
+  const [safeSet, setSafeSet] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let alive = true;
-    const wait = async (ms: number) => {
-      await sleep(ms);
-      return alive;
-    };
-
     (async () => {
       const naiveIdx: DictEntry[] = await Promise.all(
         corpus.map(async (c) => ({
@@ -250,85 +298,99 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
           tokens: c.real ? c.tokens : await buildIndexTokens(keys.searchKey, c.body),
         })),
       );
-      const listHashes = await Promise.all(WORDLIST.map(sha256hex));
+      const hashes = await Promise.all(WORDLIST.map(sha256hex));
       if (!alive) return;
 
-      const naiveSet = new Set(naiveIdx.flatMap((e) => e.items.map((i) => i.hash)));
-      const safeSet = new Set(safeIdx.flatMap((e) => e.tokens));
       setNaive(naiveIdx);
       setSafe(safeIdx);
-
-      // 1. The (hypothetical) unkeyed index appears.
-      setStage("index");
-      for (let i = 0; i < corpus.length; i++) {
-        setVisible(i + 1);
-        if (!(await wait(300))) return;
-      }
-      if (!(await wait(1800))) return;
-
-      // 2. Attack the naive SHA-256 index.
-      setStage("naive");
-      const found = new Map<string, string>();
-      for (let i = 0; i < WORDLIST.length; i++) {
-        setGuess({ word: WORDLIST[i], hash: listHashes[i] });
-        setTried(i + 1);
-        if (naiveSet.has(listHashes[i]) && !found.has(listHashes[i])) {
-          found.set(listHashes[i], WORDLIST[i]);
-          setCracked(new Map(found));
-        }
-        if (!(await wait(45))) return;
-      }
-      setStats((s) => ({ ...s, naiveHit: found.size, naiveTotal: naiveSet.size }));
-      setStage("naiveDone");
-      if (!(await wait(3200))) return;
-
-      // 3. Same attack, same wordlist, against the real HMAC tokens.
-      setCracked(new Map());
-      setGuess(null);
-      setTried(0);
-      setStage("safe");
-      let safeHit = 0;
-      for (let i = 0; i < WORDLIST.length; i++) {
-        setGuess({ word: WORDLIST[i], hash: listHashes[i] });
-        setTried(i + 1);
-        if (safeSet.has(listHashes[i])) safeHit++;
-        if (!(await wait(22))) return;
-      }
-      setStats((s) => ({ ...s, safeHit, safeTotal: safeSet.size }));
-      if (!(await wait(1200))) return;
-      setStage("done");
+      setListHashes(hashes);
+      setNaiveSet(new Set(naiveIdx.flatMap((e) => e.items.map((i) => i.hash))));
+      setSafeSet(new Set(safeIdx.flatMap((e) => e.tokens)));
+      setReady(true);
     })();
-
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Steps:
+  // 0: show unkeyed index
+  // 1..3: step through SHA-256 guesses in 3 chunks
+  // 4: SHA-256 summary
+  // 5..7: step through HMAC guesses in 3 chunks
+  // 8: final summary
+  const maxStep = 8;
+  const chunkSize = Math.ceil(WORDLIST.length / 3);
+
+  const stage: DictStage =
+    step === 0
+      ? "index"
+      : step >= 1 && step <= 3
+        ? "naive"
+        : step === 4
+          ? "naiveDone"
+          : step >= 5 && step <= 7
+            ? "safe"
+            : "done";
+
   const inSafe = stage === "safe" || stage === "done";
-  const pct = stats.naiveTotal ? Math.round((stats.naiveHit / stats.naiveTotal) * 100) : 0;
 
-  const caption =
-    stage === "index"
-      ? "Imagine the server indexed words with a plain SHA-256 hash instead. Whoever steals the database sees this: hashes with no secret behind them."
+  const naiveTriedCount =
+    step <= 0 ? 0 : step >= 4 ? WORDLIST.length : Math.min(WORDLIST.length, step * chunkSize);
+  const safeTriedCount =
+    step < 5 ? 0 : step >= 8 ? WORDLIST.length : Math.min(WORDLIST.length, (step - 4) * chunkSize);
+
+  const cracked = useMemo(() => {
+    const found = new Map<string, string>();
+    for (let i = 0; i < naiveTriedCount; i++) {
+      if (naiveSet.has(listHashes[i]) && !found.has(listHashes[i])) {
+        found.set(listHashes[i], WORDLIST[i]);
+      }
+    }
+    return found;
+  }, [naiveTriedCount, naiveSet, listHashes]);
+
+  const safeHits = useMemo(() => {
+    let hit = 0;
+    for (let i = 0; i < safeTriedCount; i++) {
+      if (safeSet.has(listHashes[i])) hit++;
+    }
+    return hit;
+  }, [safeTriedCount, safeSet, listHashes]);
+
+  const activeIndex = inSafe ? safeTriedCount : naiveTriedCount;
+  const guess =
+    stage === "naive" && activeIndex > 0
+      ? { word: WORDLIST[activeIndex - 1], hash: listHashes[activeIndex - 1] }
+      : stage === "safe" && activeIndex > 0
+        ? { word: WORDLIST[activeIndex - 1], hash: listHashes[activeIndex - 1] }
+        : { word: "…", hash: "…" };
+
+  const naiveTotal = naiveSet.size;
+  const safeTotal = safeSet.size;
+  const pct = naiveTotal ? Math.round((cracked.size / naiveTotal) * 100) : 0;
+
+  const caption = !ready
+    ? "Preparing index and wordlist hashes…"
+    : stage === "index"
+      ? "Imagine the server indexed words with a plain SHA-256 hash instead. Click Next to start guessing from the wordlist."
       : stage === "naive"
-        ? "The attacker hashes every word of a public wordlist and checks each hash against the index. A match reveals the word, with no key and no server involved."
+        ? "Click Next to test the next batch of wordlist guesses against the plain SHA-256 index."
         : stage === "naiveDone"
-          ? `${stats.naiveHit} of ${stats.naiveTotal} distinct words recovered (${pct}%). Fast hashing with no secret is a lookup table, not protection.`
+          ? `${cracked.size} of ${naiveTotal} distinct words recovered (${pct}%). Click Next to run the same attack against Atlas’s HMAC index.`
           : stage === "safe"
-            ? "Now the same wordlist against Atlas’s real index. Each token is HMAC-SHA256 under your searchKey, which never leaves the browser."
-            : `${stats.safeHit} of ${stats.safeTotal} recovered. Without the key the attacker would have to search 2²⁵⁶ possibilities. Every guessed hash is meaningless.`;
-
-  const shownGuess = guess ?? { word: "…", hash: "…" };
+            ? "Now testing the wordlist against Atlas’s real HMAC-SHA256 tokens. Click Next to advance."
+            : `0 of ${safeTotal} recovered. Without searchKey, guessing hashes reveals nothing.`;
 
   return (
     <>
       {(stage === "naive" || stage === "safe") && (
         <div className="svx-top">
-          <div className="svx-bubble purple svx-appear show">{shownGuess.word}</div>
+          <div className="svx-bubble purple svx-appear show">{guess.word}</div>
           <span className="svx-label purple svx-appear show">WORDLIST GUESS</span>
           <div className="svx-bubble blue svx-appear show">
-            <code>{shownGuess.hash}</code>
+            <code>{guess.hash}</code>
           </div>
           <span className="svx-label blue svx-appear show">SHA-256</span>
         </div>
@@ -336,19 +398,29 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
 
       <p className="svx-caption" aria-live="polite">{caption}</p>
 
+      <StepBar
+        step={step}
+        maxStep={ready ? maxStep : -1}
+        onPrev={() => setStep((s) => Math.max(0, s - 1))}
+        onNext={() => setStep((s) => Math.min(maxStep, s + 1))}
+      />
+
       {stage !== "index" && (
         <div className="atk-stats">
           {stage === "done" ? (
             <>
-              <Stat label="NAIVE SHA-256 INDEX" value={`${stats.naiveHit} / ${stats.naiveTotal} recovered`} tone="bad" />
-              <Stat label="ATLAS HMAC INDEX" value={`${stats.safeHit} / ${stats.safeTotal} recovered`} tone="good" />
+              <Stat label="NAIVE SHA-256 INDEX" value={`${cracked.size} / ${naiveTotal} recovered`} tone="bad" />
+              <Stat label="ATLAS HMAC INDEX" value={`${safeHits} / ${safeTotal} recovered`} tone="good" />
             </>
           ) : (
             <>
-              <Stat label="WORDS TRIED" value={`${tried} / ${WORDLIST.length}`} />
+              <Stat
+                label="WORDS TRIED"
+                value={`${inSafe ? safeTriedCount : naiveTriedCount} / ${WORDLIST.length}`}
+              />
               <Stat
                 label="WORDS RECOVERED"
-                value={`${inSafe ? 0 : cracked.size}`}
+                value={`${inSafe ? safeHits : cracked.size}`}
                 tone={inSafe ? "good" : cracked.size > 0 ? "bad" : undefined}
               />
             </>
@@ -368,11 +440,11 @@ function Dictionary({ entries, keys }: { entries: JournalEntry[]; keys: DerivedK
         {inSafe ? "WHAT ATLAS’S SERVER ACTUALLY STORES (HMAC TOKENS)" : "HYPOTHETICAL INDEX: SHA-256(word)"}
       </p>
       <div className="svx-list" style={{ marginTop: 14, paddingLeft: 0 }}>
-        {(inSafe ? safe : naive).map((e, ei) => {
+        {(inSafe ? safe : naive).map((e) => {
           const rowsAll = inSafe ? e.tokens : e.items.map((i) => i.hash);
           const wordOf = new Map(e.items.map((i) => [i.hash, i.word]));
           return (
-            <article key={e.id} className={`svx-panel svx-appear ${ei < visible ? "show" : ""}`}>
+            <article key={e.id} className="svx-panel svx-appear show">
               <p className="svx-panel-label">{e.real ? "ENTRY ID" : "ENTRY ID (MOCK)"}</p>
               <p className="svx-panel-id">{e.id}</p>
               <ul className="svx-tokens">
@@ -422,22 +494,18 @@ interface Row {
 type FreqStage = "observe" | "guess" | "flatten" | "reguess" | "done";
 
 function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys }) {
-  const [stage, setStage] = useState<FreqStage>("observe");
+  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState(0);
   const [rows, setRows] = useState<Row[]>([]);
-  const [counts, setCounts] = useState<number[]>([]);
-  const [guesses, setGuesses] = useState<string[]>([]);
-  const [revealed, setRevealed] = useState(0);
-  const [judged, setJudged] = useState(0);
-  const [score, setScore] = useState<{ before: number; after: number | null; overhead: number; fp: number } | null>(null);
+  const [rawCounts, setRawCounts] = useState<number[]>([]);
+  const [flatCounts, setFlatCounts] = useState<number[]>([]);
+  const [beforeGuesses, setBeforeGuesses] = useState<string[]>([]);
+  const [afterGuesses, setAfterGuesses] = useState<string[]>([]);
+  const [score, setScore] = useState<{ before: number; after: number; overhead: number; fp: number } | null>(null);
   const [realN, setRealN] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    const wait = async (ms: number) => {
-      await sleep(ms);
-      return alive;
-    };
-
     (async () => {
       const real = entries.filter((e) => e.server.ciphertext);
       const vocabTok = await Promise.all(VOCAB.map((w) => hmacToken(keys.searchKey, w)));
@@ -455,91 +523,67 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
         .slice(0, VOCAB.length);
       const rws: Row[] = top.map(([token, count]) => ({ token, count, truth: truth.get(token) ?? null }));
 
-      // Attack on the raw counts: i-th most frequent token = i-th most common public word.
       const before = rws.map((_, i) => VOCAB[i]);
-      // After padding every count is equal, so the ranking is just token order: a coin flip.
-      const T = rws[0].count;
+      const T = rws[0]?.count ?? 0;
       const byTok = [...rws].sort((a, b) => (a.token < b.token ? -1 : 1));
       const rankAfter = new Map(byTok.map((r, i) => [r.token, VOCAB[i]] as const));
       const after = rws.map((r) => rankAfter.get(r.token) ?? "?");
 
       const hitsBefore = rws.filter((r, i) => r.truth === before[i]).length;
       const hitsAfter = rws.filter((r, i) => r.truth === after[i]).length;
-      const sumBefore = rws.reduce((n, r) => n + r.count, 0);
+      const sumBefore = rws.reduce((n, r) => n + r.count, 0) || 1;
       const sumAfter = T * rws.length;
       if (!alive) return;
 
       setRealN(real.length);
       setRows(rws);
-      setCounts(rws.map((r) => r.count));
-      setGuesses(before);
-
-      // 1. The server's view: how many entries contain each token.
-      setStage("observe");
-      for (let i = 0; i < rws.length; i++) {
-        setRevealed(i + 1);
-        if (!(await wait(170))) return;
-      }
-      if (!(await wait(2200))) return;
-
-      // 2. Attacker aligns counts with the public ranking.
-      setStage("guess");
-      for (let i = 0; i < rws.length; i++) {
-        setJudged(i + 1);
-        if (!(await wait(380))) return;
-      }
-      setScore({ before: hitsBefore, after: null, overhead: sumAfter / sumBefore, fp: 1 - sumBefore / sumAfter });
-      if (!(await wait(3500))) return;
-
-      // 3. Mitigation: the client pads so every word matches the same number of entries.
-      setStage("flatten");
-      setJudged(0);
-      if (!(await wait(2500))) return;
-      for (let f = 1; f <= 12; f++) {
-        setCounts(rws.map((r) => Math.round(r.count + (T - r.count) * (f / 12))));
-        if (!(await wait(130))) return;
-      }
-      if (!(await wait(1500))) return;
-
-      // 4. Same attack again on the flattened counts.
-      setStage("reguess");
-      setGuesses(after);
-      for (let i = 0; i < rws.length; i++) {
-        setJudged(i + 1);
-        if (!(await wait(380))) return;
-      }
+      setRawCounts(rws.map((r) => r.count));
+      setFlatCounts(rws.map(() => T));
+      setBeforeGuesses(before);
+      setAfterGuesses(after);
       setScore({ before: hitsBefore, after: hitsAfter, overhead: sumAfter / sumBefore, fp: 1 - sumBefore / sumAfter });
-      if (!(await wait(1500))) return;
-      setStage("done");
+      setReady(true);
     })();
-
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Steps:
+  // 0: observe raw counts
+  // 1: guess against raw counts
+  // 2: flatten (pad) counts
+  // 3: re-guess against padded counts
+  // 4: done
+  const maxStep = 4;
+  const stage: FreqStage =
+    step === 0 ? "observe" : step === 1 ? "guess" : step === 2 ? "flatten" : step === 3 ? "reguess" : "done";
+
   const N = VOCAB.length;
-  const maxBar = rows[0]?.count ?? 1;
+  const useFlattened = step >= 2;
+  const counts = useFlattened ? flatCounts : rawCounts;
+  const guesses = step >= 3 ? afterGuesses : beforeGuesses;
+  const showGuesses = stage === "guess" || stage === "reguess" || stage === "done";
+  const maxBar = Math.max(1, ...(useFlattened ? flatCounts : rawCounts));
   const pc = (n: number) => `${Math.round((n / N) * 100)}%`;
 
-  const caption =
-    stage === "observe"
-      ? `The server can’t read tokens, but it can count them. Here are the ${N} most frequent tokens across ${MOCK_N} mock entries${realN ? ` plus your ${realN}` : ""}.`
+  const caption = !ready
+    ? "Computing token frequencies…"
+    : stage === "observe"
+      ? `Server sees token counts across ${MOCK_N} mock entries${realN ? ` plus your ${realN}` : ""}. Click Next for the attacker’s frequency guess.`
       : stage === "guess"
-        ? "The attacker lines the counts up with a public table of word frequencies: the most common token is probably the most common word, and so on."
+        ? "Attacker matches rank order of token counts to public word frequencies. Click Next to apply index padding."
         : stage === "flatten"
-          ? "Mitigation (demo only): the client pads the index so every word matches the same number of entries. The extra matches are decoys it discards after decrypting."
+          ? "Counts are padded up to the highest count so every token appears equally often. Click Next to re-run the attack."
           : stage === "reguess"
-            ? "Same attack, same public table. But every count is now identical, so the ranking carries no information."
-            : `Recovery dropped from ${pc(score?.before ?? 0)} to ${pc(score?.after ?? 0)}, which is about chance (1 in ${N}).`;
+            ? "Same frequency attack on padded counts—guesses now match only by chance. Click Next for the summary."
+            : `Recovery dropped from ${pc(score?.before ?? 0)} to ${pc(score?.after ?? 0)} (1 in ${N} baseline).`;
 
   const judge = (i: number) => {
-    if (i >= judged) return { text: "…", cls: "" };
+    if (!showGuesses || !guesses[i]) return { text: "…", cls: "" };
     return rows[i]?.truth === guesses[i] ? { text: `${guesses[i]} ✓`, cls: "right" } : { text: `${guesses[i]} ✗`, cls: "wrong" };
   };
-
-  const flat = stage === "reguess" || stage === "done";
 
   return (
     <>
@@ -554,12 +598,19 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
 
       <p className="svx-caption" aria-live="polite">{caption}</p>
 
-      {score && (
+      <StepBar
+        step={step}
+        maxStep={ready ? maxStep : -1}
+        onPrev={() => setStep((s) => Math.max(0, s - 1))}
+        onNext={() => setStep((s) => Math.min(maxStep, s + 1))}
+      />
+
+      {score && stage !== "observe" && (
         <div className="atk-stats">
           <Stat label="BEFORE: WORDS RECOVERED" value={`${score.before} / ${N} (${pc(score.before)})`} tone="bad" />
-          {score.after !== null && (
+          {stage === "reguess" || stage === "done" ? (
             <Stat label="AFTER PADDING" value={`${score.after} / ${N} (${pc(score.after)})`} tone="good" />
-          )}
+          ) : null}
         </div>
       )}
 
@@ -570,22 +621,22 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
           <span className="svx-panel-label">#</span>
           <span className="svx-panel-label" style={{ textAlign: "right" }}>ATTACKER’S GUESS</span>
         </div>
-       <ul className="avx-tokens atk-list" style={{ marginTop: 12 }}>
-        {rows.map((r, i) => {
+        <ul className="svx-tokens atk-list" style={{ marginTop: 12 }}>
+          {rows.map((r, i) => {
             const j = judge(i);
             const pct = maxBar > 0 ? Math.min(100, ((counts[i] ?? 0) / maxBar) * 100) : 0;
 
             return (
-            <li key={r.token} className={`atk-row svx-appear ${i < revealed ? "show" : ""}`}>
+              <li key={r.token} className="atk-row svx-appear show">
                 <code className="atk-tok" title={r.token}>{r.token}</code>
                 <span className="atk-bar">
-                <i className="atk-bar-fill" style={{ width: `${pct}%` }} />
+                  <i className="atk-bar-fill" style={{ width: `${pct}%` }} />
                 </span>
                 <span className="atk-count">{counts[i] ?? 0}</span>
                 <span className={`atk-guess ${j.cls}`}>{j.text}</span>
-            </li>
+              </li>
             );
-        })}
+          })}
         </ul>
       </div>
 
@@ -595,7 +646,6 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
           returns are decoys the client must download, decrypt and discard. Stronger hiding means more bandwidth and latency.
         </p>
       )}
-      {flat && stage !== "done" && null}
     </>
   );
 }
@@ -664,23 +714,15 @@ function tamper(s: ScenId, a: { iv: string; ct: string }, b: { iv: string; ct: s
 }
 
 function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys }) {
-  const [stage, setStage] = useState<TamperStage>("targets");
+  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState(0);
   const [victims, setVictims] = useState<Victim[]>([]);
   const [naiveRes, setNaiveRes] = useState<Verdict[]>([]);
   const [safeRes, setSafeRes] = useState<Verdict[]>([]);
-  const [visible, setVisible] = useState(0);
-  const [nShown, setNShown] = useState(0);
-  const [sShown, setSShown] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    const wait = async (ms: number) => {
-      await sleep(ms);
-      return alive;
-    };
-
     (async () => {
-      // Two victim entries: real ones first, mock ones (encrypted with your real key) as padding.
       const vs: Victim[] = [];
       for (const e of entries.filter((x) => x.server.ciphertext).slice(0, 2)) {
         const n = await naiveEncrypt(keys.encKey, { title: e.title, body: e.body, createdAt: e.createdAt });
@@ -708,7 +750,6 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
         }
         const st = tamper(s.id, { iv: A.iv, ct: A.ct }, { iv: B.iv, ct: B.ct });
         try {
-          // The id the client asked for (A.id) is bound into the ciphertext as AAD.
           const p = await decryptEntry(keys.encKey, { id: A.id, iv: st.iv, ciphertext: st.ct, version: 1 });
           sRes.push({ ok: true, shown: p.title });
         } catch (e) {
@@ -716,56 +757,43 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
         }
       }
       if (!alive) return;
+
       setVictims(vs);
       setNaiveRes(nRes);
       setSafeRes(sRes);
-
-      // 1. The two entries the attacker controls access to.
-      setStage("targets");
-      for (let i = 0; i < 2; i++) {
-        setVisible(i + 1);
-        if (!(await wait(450))) return;
-      }
-      if (!(await wait(2200))) return;
-
-      // 2. Tamper against a client with no id binding.
-      setStage("naive");
-      setVisible(2 + SCENARIOS.length);
-      if (!(await wait(900))) return;
-      for (let i = 0; i < SCENARIOS.length; i++) {
-        setNShown(i + 1);
-        if (!(await wait(1500))) return;
-      }
-      if (!(await wait(2500))) return;
-
-      // 3. Same tampering against Atlas's real decryptEntry.
-      setStage("safe");
-      for (let i = 0; i < SCENARIOS.length; i++) {
-        setSShown(i + 1);
-        if (!(await wait(1500))) return;
-      }
-      if (!(await wait(1200))) return;
-      setStage("done");
+      setReady(true);
     })();
-
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Steps:
+  // 0: show Entry A & B
+  // 1..3: reveal naive verdicts 1..3
+  // 4..6: reveal Atlas (AAD) verdicts 1..3
+  // 7: done
+  const maxStep = 7;
+  const stage: TamperStage =
+    step === 0 ? "targets" : step <= 3 ? "naive" : step <= 6 ? "safe" : "done";
+
+  const nShown = step <= 0 ? 0 : Math.min(SCENARIOS.length, step);
+  const sShown = step <= 3 ? 0 : Math.min(SCENARIOS.length, step - 3);
+
   const accepted = (r: Verdict[]) => r.filter((v) => v.ok).length;
   const A = victims[0];
   const B = victims[1];
 
-  const caption =
-    stage === "targets"
-      ? "The server stores only ciphertext, but it controls what it returns. Here are two entries it could tamper with."
+  const caption = !ready
+    ? "Preparing ciphertexts and running tamper simulations…"
+    : stage === "targets"
+      ? "Here are two entries the server can tamper with. Click Next to test edits against a client without ID binding."
       : stage === "naive"
-        ? "First, a naive client: AES-GCM, but the entry id is not bound into the ciphertext. The attacker tries three edits."
+        ? "Click Next to step through each tamper scenario against a naive client (no ID in AAD)."
         : stage === "safe"
-          ? "Now Atlas’s real decryptEntry: AES-256-GCM with the entry id as additional authenticated data."
-          : `Naive client accepted ${accepted(naiveRes)} of ${SCENARIOS.length} edits. Atlas accepted ${accepted(safeRes)}. A swap only fails because the id is bound in.`;
+          ? "Click Next to step through the same edits against Atlas’s decryptEntry (ID bound as AAD)."
+          : `Naive client accepted ${accepted(naiveRes)} of ${SCENARIOS.length} edits. Atlas accepted ${accepted(safeRes)}.`;
 
   const line = (mode: string, v: Verdict | undefined, shownNow: boolean, sc: ScenId) => (
     <p className="atk-verdict">
@@ -782,7 +810,7 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
           </span>
         </>
       ) : (
-        <span className="atk-detail faint">waiting…</span>
+        <span className="atk-detail faint">click Next to run…</span>
       )}
     </p>
   );
@@ -791,7 +819,14 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
     <>
       <p className="svx-caption" aria-live="polite">{caption}</p>
 
-      {(stage === "done") && (
+      <StepBar
+        step={step}
+        maxStep={ready ? maxStep : -1}
+        onPrev={() => setStep((s) => Math.max(0, s - 1))}
+        onNext={() => setStep((s) => Math.min(maxStep, s + 1))}
+      />
+
+      {stage === "done" && (
         <div className="atk-stats">
           <Stat label="NAIVE CLIENT (NO ID BINDING)" value={`${accepted(naiveRes)} / ${SCENARIOS.length} edits accepted`} tone="bad" />
           <Stat label="ATLAS (GCM + ID AS AAD)" value={`${accepted(safeRes)} / ${SCENARIOS.length} edits accepted`} tone="good" />
@@ -801,7 +836,7 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
       <div className="svx-list" style={{ paddingLeft: 0, marginTop: 28 }}>
         {[A, B].map((v, i) =>
           v ? (
-            <article key={v.id} className={`svx-panel svx-appear ${i < visible ? "show" : ""}`}>
+            <article key={v.id} className="svx-panel svx-appear show">
               <p className="svx-panel-label">{i === 0 ? "ENTRY A" : "ENTRY B"}{v.real ? "" : " (MOCK)"}</p>
               <p className="svx-panel-id">{v.id}</p>
               <p className="atk-intro-text" style={{ margin: "0 0 8px" }}>“{clip(v.title, 60)}”</p>
@@ -814,7 +849,7 @@ function Tamper({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKeys 
 
         {stage !== "targets" &&
           SCENARIOS.map((s, i) => (
-            <article key={s.id} className={`svx-panel svx-appear ${visible >= 2 + SCENARIOS.length ? "show" : ""}`}>
+            <article key={s.id} className="svx-panel svx-appear show">
               <p className="svx-panel-label">ATTACK {i + 1}: {s.name}</p>
               <p className="atk-intro-text" style={{ margin: "6px 0 14px" }}>{s.how}</p>
               {line("NO ID BINDING", naiveRes[i], nShown > i, s.id)}
