@@ -570,18 +570,22 @@ function Frequency({ entries, keys }: { entries: JournalEntry[]; keys: DerivedKe
           <span className="svx-panel-label">#</span>
           <span className="svx-panel-label" style={{ textAlign: "right" }}>ATTACKER’S GUESS</span>
         </div>
-        <ul className="svx-tokens" style={{ marginTop: 12 }}>
-          {rows.map((r, i) => {
+       <ul className="avx-tokens atk-list" style={{ marginTop: 12 }}>
+        {rows.map((r, i) => {
             const j = judge(i);
+            const pct = maxBar > 0 ? Math.min(100, ((counts[i] ?? 0) / maxBar) * 100) : 0;
+
             return (
-              <li key={r.token} className={`atk-row svx-appear ${i < revealed ? "show" : ""}`}>
-                <code className="atk-tok">{short(r.token)}</code>
-                <span className="atk-bar"><i style={{ width: `${((counts[i] ?? 0) / maxBar) * 100}%` }} /></span>
-                <span className="atk-count">{counts[i]}</span>
+            <li key={r.token} className={`atk-row svx-appear ${i < revealed ? "show" : ""}`}>
+                <code className="atk-tok" title={r.token}>{r.token}</code>
+                <span className="atk-bar">
+                <i className="atk-bar-fill" style={{ width: `${pct}%` }} />
+                </span>
+                <span className="atk-count">{counts[i] ?? 0}</span>
                 <span className={`atk-guess ${j.cls}`}>{j.text}</span>
-              </li>
+            </li>
             );
-          })}
+        })}
         </ul>
       </div>
 
