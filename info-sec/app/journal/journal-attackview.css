@@ -1,0 +1,145 @@
+.atk-tabs {
+    display: flex;
+    gap: 10px; 
+    margin: 20px auto; 
+}
+
+.atk-tabs button {
+    padding: 6px 12px;
+    font-size: 22px;
+    font-weight: bold;
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.07);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+}
+
+.atk-tabs button:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+.atk-tabs button.active {
+    background-color: #2a1240;
+    color: #fff;
+}
+
+.atk-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    font-size: 18px;
+}
+
+.svx-panel-label {
+    font-size: 14px;
+}
+
+.atk-stats {
+    display: flex;
+    gap: 20px;
+    font-size: 16px;
+}
+
+.atk-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.atk-row {
+  display: grid;
+  /* Adjust column widths to fit your content: Token | Bar | Count | Guess */
+  grid-template-columns: 40px 1fr 40px 60px; 
+  align-items: center;
+  gap: 12px; /* Adds horizontal space between elements */
+}
+
+.atk-head {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.3fr) minmax(130px, 1fr) 48px minmax(110px, 0.85fr);
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.atk-head > :nth-child(3),
+.atk-row > .atk-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.atk-head > :nth-child(4) {
+  text-align: right;
+}
+
+.atk-row {
+  display: grid;
+  /* Token | Bar | Count | Guess */
+  grid-template-columns: minmax(90px, auto) minmax(130px, 1fr) 48px minmax(110px, 0.85fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.atk-tok {
+display: block;
+  max-width: 310px; /* change this to whatever width you want */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; /* or use "clip" for a hard cut with no "..." */
+  font-variant-numeric: tabular-nums;
+}
+
+.atk-bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.atk-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  transition: width 250ms ease;
+}
+
+.atk-guess {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.svx-tokens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.atk-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
+  row-gap: 6px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.atk-mode {
+  min-width: 128px;
+}
+
+.atk-detail {
+  flex: 1 1 240px;
+}
+
