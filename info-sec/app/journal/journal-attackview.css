@@ -1,0 +1,37 @@
+.atk-tabs {
+    display: flex;
+    gap: 10px; 
+    margin: 20px auto; 
+}
+
+.atk-tabs button {
+    padding: 6px 12px;
+    font-size: 22px;
+    font-weight: bold;
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.07);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+}
+
+.atk-tabs button:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+.atk-tabs button.active {
+    background-color: #2a1240;
+    color: #fff;
+}
+
+.atk-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    font-size: 18px;
+}
+
+.svx-panel-label {
+    font-size: 14px;
+}

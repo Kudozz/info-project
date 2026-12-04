@@ -17,6 +17,7 @@ import {
 import SearchBar from "./SearchBar";
 import ServerView, { type SearchState } from "./ServerView";
 import Walkthrough from "./Walkthrough";
+import AttackView from "./AttackView";
 
 type Status = "idle" | "saving" | "saved" | "error";
 const AUTOSAVE_MS = 1000;
@@ -35,7 +36,7 @@ export default function JournalApp() {
   const [body, setBody] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [view, setView] = useState<"journal" | "server">("journal");
+  const [view, setView] = useState<"journal" | "server" | "attack">("journal");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState | null>(null);
   const [searchNote, setSearchNote] = useState<string | null>(null);
@@ -266,6 +267,14 @@ export default function JournalApp() {
           >
             {view === "server" ? "journal" : "server view"}
           </button>
+          <button
+            className="glass-btn"
+            data-tour="attack view"
+            title="Simulate attacks"
+            onClick={() => setView((v) => (v === "attack" ? "journal" : "attack"))}
+          >
+            {view === "attack" ? "journal" : "attack view"}
+          </button>
           <button className="glass-btn" onClick={logout} title="Log out and wipe your keys from memory">
             log out
           </button>
@@ -329,6 +338,8 @@ export default function JournalApp() {
         <main className="panel-col">
           {view === "server" ? (
             <ServerView entries={entries} search={search} leading={toggleBtn} />
+          ) : view === "attack" ? (
+            <AttackView entries={entries} leading={toggleBtn} />
           ) : (
             <section className="panel glass" data-tour="editor">
               <div className="panel-head mb-5">
